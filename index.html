@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>记账系统</title>
+
+<style>
+body {
+  font-family: sans-serif;
+  padding: 8px;
+  font-size: 14px;
+}
+
+h2, h3 {
+  margin: 6px 0;
+  font-size: 15px;
+}
+
+.topTabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+button {
+  margin: 3px;
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  height: 26px;
+}
+
+.topTabs button {
+  flex: 1;
+}
+
+.monthBar button {
+  padding: 3px 6px;
+  font-size: 11px;
+  height: 24px;
+}
+
+#amount {
+  font-size: 16px;
+  width: 140px;
+  padding: 4px;
+}
+
+#cat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.selected {
+  background: #f87878;
+  color: white;
+}
+
+.bar {
+  height: 6px;
+  background: #eee;
+  margin-top: 3px;
+  border-radius: 4px;
+}
+
+.bar > div {
+  height: 6px;
+  background: #4caf50;
+  border-radius: 4px;
+}
+
+.page { display:none; }
+.active { display:block; }
+
+.item {
+  display:flex;
+  justify-content:space-between;
+  padding:6px;
+  border-bottom:1px solid #ddd;
+  font-size:13px;
+}
+
+.small {
+  font-size:11px;
+  color:#666;
+}
+</style>
+</head>
+
+<body>
+
+<h2>记账</h2>
+
+<div class="topTabs">
+  <button onclick="setMode('out')">支出</button>
+  <button onclick="setMode('in')">收入</button>
+</div>
+
+<div class="monthBar">
+  <button onclick="changeMonth(-1)">上月</button>
+  <span id="monthText"></span>
+  <button onclick="changeMonth(1)">下月</button>
+  <button onclick="exportCSV()">导出Excel</button>
+</div>
+
+<h3 id="modeTitle">支出</h3>
+
+<div id="cat"></div>
+
+<p>金额：</p>
+<input id="amount" type="number">
+<button onclick="save()">保存</button>
+
+<hr>
+
+<div id="pageSummary" class="page active">
+  <h3>统计（点击进入明细）</h3>
+  <div id="summary"></div>
+</div>
+
+<div id="pageDetail" class="page">
+  <button onclick="back()">← 返回</button>
+  <h3 id="detailTitle"></h3>
+  <div id="detailList"></div>
+</div>
+
+<script>
+
+let mode="out";
+let current=1;
+let selectedBtn=null;
+let offset=0;
+
+let data=JSON.parse(localStorage.getItem("data")||"[]");
+
+const catsOut=[
+  {id:1,name:"食材"},
+  {id:11,name:"零食"},
+  {id:2,name:"外食"},
+  {id:3,name:"交通"},
+  {id:4,name:"水电"},
+  {id:5,name:"日用"},
+  {id:6,name:"房租"},
+  {id:7,name:"话费"},
+  {id:8,name:"其他"}
+];
+
+const catsIn=[
+  {id:101,name:"工资"},
+  {id:102,name:"基金"},
+  {id:103,name:"兼职"},
+  {id:104,name:"二手"},
+  {id:105,name:"赠与"}
+];
+
+let cats=catsOut;
+
+// ===== 月份 =====
+function getMonth(){
+  let d=new Date();
+  d.setMonth(d.getMonth()+offset);
+  return d.getFullYear()+"-"+(d.getMonth()+1);
+}
+
+function changeMonth(n){
+  offset+=n;
+  renderSummary();
+}
+
+// ===== 模式 =====
+function setMode(m){
+  mode=m;
+  cats=(m==="out")?catsOut:catsIn;
+  current=cats[0].id;
+  document.getElementById("modeTitle").innerText=m==="out"?"支出":"收入";
+  renderCats();
+  renderSummary();
+}
+
+// ===== 输入 =====
+const amountInput=document.getElementById("amount");
+
+amountInput.addEventListener("keydown",e=>{
+  if(e.key==="Enter")save();
+});
+
+function focusAmount(){
+  amountInput.value="";
+  amountInput.focus();
+}
+
+// ===== 分类 =====
+function renderCats(){
+  let box=document.getElementById("cat");
+  box.innerHTML="";
+  selectedBtn=null;
+
+  cats.forEach(c=>{
+    let b=document.createElement("button");
+    b.innerText=c.id+" "+c.name;
+
+    b.onclick=()=>{
+      current=c.id;
+      if(selectedBtn)selectedBtn.classList.remove("selected");
+      b.classList.add("selected");
+      selectedBtn=b;
+      focusAmount();
+    };
+
+    box.appendChild(b);
+  });
+}
+
+// ===== 保存 =====
+function save(){
+  let val=amountInput.value;
+  if(!val)return;
+
+  data.push({
+    id:Date.now(),
+    mode,
+    cat:current,
+    amount:Number(val),
+    month:getMonth(),
+    time:Date.now()
+  });
+
+  localStorage.setItem("data",JSON.stringify(data));
+  renderSummary();
+  focusAmount();
+}
+
+// ===== 统计 =====
+function renderSummary(){
+
+  document.getElementById("monthText").innerText=getMonth();
+
+  let show=data.filter(d=>d.mode===mode&&d.month===getMonth());
+
+  let sum={};
+  show.forEach(d=>{
+    sum[d.cat]=(sum[d.cat]||0)+d.amount;
+  });
+
+  let total=Object.values(sum).reduce((a,b)=>a+b,0);
+
+  let box=document.getElementById("summary");
+  box.innerHTML="";
+
+  if(total===0){
+    box.innerHTML="<p>暂无数据</p>";
+    return;
+  }
+
+  for(let k in sum){
+    let percent=((sum[k]/total)*100).toFixed(1);
+
+    let div=document.createElement("div");
+    div.innerHTML=`
+      <div onclick="openDetail(${k})" style="cursor:pointer">
+        ${getName(Number(k))}：${sum[k]} (${percent}%)
+      </div>
+      <div class="bar"><div style="width:${percent}%"></div></div>
+    `;
+
+    box.appendChild(div);
+  }
+}
+
+// ===== 明细页 =====
+let currentCatId=null;
+
+function openDetail(catId){
+
+  currentCatId=catId;
+
+  document.getElementById("pageSummary").classList.remove("active");
+  document.getElementById("pageDetail").classList.add("active");
+
+  let list=data.filter(d=>
+    d.mode===mode &&
+    d.month===getMonth() &&
+    d.cat===catId
+  );
+
+  document.getElementById("detailTitle").innerText=getName(catId);
+
+  let box=document.getElementById("detailList");
+  box.innerHTML="";
+
+  list.forEach(d=>{
+    let div=document.createElement("div");
+    div.className="item";
+
+    let date=new Date(d.time).toLocaleDateString();
+
+    div.innerHTML=`
+      <div>
+        <div>${d.amount}</div>
+        <div class="small">${date}</div>
+      </div>
+      <div>
+        <button onclick="editItem(${d.id})">改</button>
+        <button onclick="deleteItem(${d.id})">删</button>
+      </div>
+    `;
+
+    box.appendChild(div);
+  });
+}
+
+// ===== 返回 =====
+function back(){
+  document.getElementById("pageSummary").classList.add("active");
+  document.getElementById("pageDetail").classList.remove("active");
+  renderSummary();
+}
+
+// ===== 删除 =====
+function deleteItem(id){
+  data=data.filter(d=>d.id!==id);
+  localStorage.setItem("data",JSON.stringify(data));
+  openDetail(currentCatId);
+}
+
+// ===== 修改 =====
+function editItem(id){
+  let item=data.find(d=>d.id===id);
+  if(!item)return;
+
+  let v=prompt("修改金额",item.amount);
+  if(v===null)return;
+
+  item.amount=Number(v);
+
+  localStorage.setItem("data",JSON.stringify(data));
+  openDetail(currentCatId);
+}
+
+// ===== 导出 =====
+function exportCSV(){
+
+  let rows=[["类型","分类","金额","月份","时间"]];
+
+  data.forEach(d=>{
+    rows.push([
+      d.mode==="out"?"支出":"收入",
+      getName(d.cat),
+      d.amount,
+      d.month,
+      new Date(d.time).toLocaleString()
+    ]);
+  });
+
+  let csv=rows.map(r=>r.join(",")).join("\n");
+
+  let blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+  let url=URL.createObjectURL(blob);
+
+  let a=document.createElement("a");
+  a.href=url;
+  a.download="记账.csv";
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+
+// ===== 名字 =====
+function getName(id){
+  let all=[...catsOut,...catsIn];
+  let c=all.find(x=>x.id===id);
+  return c?c.name:"未知";
+}
+
+// init
+renderCats();
+renderSummary();
+focusAmount();
+
+</script>
+
+</body>
+</html>

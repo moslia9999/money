@@ -117,7 +117,7 @@ button {
 <hr>
 
 <div id="pageSummary" class="page active">
-  <h3>统计（点击进入明细）</h3>
+  <h3 id="totalTitle">统计（点击进入明细）</h3>
   <div id="summary"></div>
 </div>
 
@@ -246,6 +246,8 @@ function renderSummary(){
   });
 
   let total=Object.values(sum).reduce((a,b)=>a+b,0);
+  document.getElementById("totalTitle").innerText =
+  `统计（点击进入明细） | 本月${mode==="out"?"支出":"收入"}合计：${total}`;
 
   let box=document.getElementById("summary");
   box.innerHTML="";
